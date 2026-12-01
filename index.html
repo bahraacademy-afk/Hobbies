@@ -741,6 +741,22 @@ footer{background:var(--foot);color:var(--ink-2);border-top:1px solid var(--line
 .a11y-panel button:hover{background:var(--blue-050);color:var(--blue-700)}
 html.hi-contrast{filter:contrast(1.3)}
 
+/* ===== course enrolled trainees table & dual login ===== */
+.course-regs{margin:20px 0 22px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden}
+.course-regs-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.course-regs-hd h3{margin:0;font-size:.9375rem;font-weight:700;color:var(--blue-800);display:flex;align-items:center;gap:8px}
+.course-regs-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 8px;border-radius:99px;background:var(--blue-800);color:#fff;font-size:.75rem;font-weight:700}
+.course-regs-wrap{overflow-x:auto}
+.course-regs-tbl{width:100%;border-collapse:collapse;font-size:.8125rem;min-width:520px}
+.course-regs-tbl th{background:var(--panel);text-align:start;padding:10px 13px;font-weight:600;color:var(--blue-700);border-bottom:1px solid var(--line);white-space:nowrap}
+.course-regs-tbl td{padding:9px 13px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+.course-regs-tbl tr:last-child td{border-bottom:0}
+.course-regs-tbl tbody tr:hover td{background:var(--blue-050)}
+.course-regs-empty{padding:22px 16px;text-align:center;color:var(--muted);font-size:.875rem}
+.login-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:16px 0 18px;padding:4px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+.login-tabs button{border:0;background:transparent;color:var(--ink-2);padding:8px 10px;border-radius:4px;font-size:.8125rem;font-weight:600;transition:.18s}
+.login-tabs button.on{background:var(--blue-800);color:#fff}
+
 /* ===== admin / CMS ===== */
 .gate{max-width:440px;margin:0 auto}
 .atabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:26px}
@@ -2760,6 +2776,15 @@ const API={
     const all=await API.listRegs();
     return all.filter(r=>String(r.empNo)===String(empNo));
   },
+  async listRegsByProg(progId){
+    progId=String(progId||"").trim(); if(!progId)return [];
+    if(MODE==="supabase"){
+      const rows=await sb("registrations?program_id=eq."+encodeURIComponent(progId)+"&select=*&order=created_at.desc")||[];
+      return rows.map(regMap);
+    }
+    const all=await API.listRegs();
+    return all.filter(r=>String(r.programId)===progId);
+  },
   async listMessages(){
     if(MODE==="supabase"){
       const rows=await sb("messages?select=*&order=created_at.desc")||[];
@@ -3126,9 +3151,59 @@ function showDetail(id){
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4.5 12.5l5 5 10-11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <div><b style="font-weight:500">${esc(o)}</b></div></div>`).join("")}</div>`:""}
    ${matBlock(p)}
+   <div class="course-regs" id="dRegs"><div class="course-regs-empty"><span class="spin" style="border-color:var(--line);border-top-color:var(--blue-600)"></span></div></div>
    <button class="btn btn-p" style="width:100%" data-enroll="${esc(p.id)}">${EN()?"Continue to registration":"متابعة إلى التسجيل"}</button>`;
   closeAll();$("#dov").classList.add("open");document.body.style.overflow="hidden";
   const detailBody=$("#dov .mbody");detailBody.scrollTop=0;requestAnimationFrame(()=>detailBody.scrollTop=0);
+  renderCourseRegs(p,$("#dRegs"));
+}
+async function renderCourseRegs(p,host){
+  if(!host||!p)return;
+  let list=[];
+  try{ list=await API.listRegsByProg(p.id); }
+  catch(_){ list=lget("bla_regs",[]).filter(r=>String(r.programId)===String(p.id)).reverse(); }
+  if(!document.body.contains(host))return;
+  const stBadge=s=>{
+    const b=stBi(s);
+    const cls=s==="ok"||s==="attended"||s==="completed"?"ok":(s==="wait"||s==="waitlist"?"wait":"new");
+    return `<span class="badge ${cls}">${esc(EN()?b[1]:b[0])}</span>`;
+  };
+  const isAdm=!!authed;
+  const headHtml=`<div class="course-regs-hd">
+    <h3>${EN()?"Enrolled trainees":"المسجلون في الدورة"} <span class="course-regs-cnt">${list.length}</span></h3>
+    ${isAdm&&list.length?`<button class="chip" id="dRegsCsv" style="padding:5px 12px;font-size:.75rem">${EN()?"Export CSV":"تصدير CSV"}</button>`:""}
+  </div>`;
+  if(!list.length){
+    host.innerHTML=headHtml+`<div class="course-regs-empty">${EN()?"No trainees enrolled in this course yet.":"لا يوجد مسجلون في هذه الدورة حتى الآن."}</div>`;
+    return;
+  }
+  host.innerHTML=headHtml+`<div class="course-regs-wrap"><table class="course-regs-tbl"><thead><tr>
+    <th>#</th>
+    <th>${EN()?"Name":"الاسم"}</th>
+    <th>${EN()?"Employee ID":"الرقم الوظيفي"}</th>
+    <th>${EN()?"Department":"القسم"}</th>
+    ${isAdm?`<th>${EN()?"Direct manager":"المدير المباشر"}</th><th>${EN()?"Mobile":"الجوال"}</th>`:""}
+    <th>${EN()?"Status":"الحالة"}</th>
+    <th>${EN()?"Date":"تاريخ التسجيل"}</th>
+  </tr></thead><tbody>${list.map((r,i)=>`<tr>
+    <td>${i+1}</td>
+    <td><b>${esc(r.name||"—")}</b></td>
+    <td dir="ltr">${esc(r.empNo||"—")}</td>
+    <td>${esc(r.dept||"—")}</td>
+    ${isAdm?`<td>${esc(r.managerName||"—")}</td><td dir="ltr">${esc(r.phone||"—")}</td>`:""}
+    <td>${stBadge(r.status)}</td>
+    <td dir="ltr">${esc((r.createdAt||"").slice(0,10)||"—")}</td>
+  </tr>`).join("")}</tbody></table></div>`;
+  const csvBtn=host.querySelector("#dRegsCsv");
+  if(csvBtn)csvBtn.onclick=()=>{
+    const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+    const hdr=["#","المرجع","الاسم","الرقم الوظيفي","القسم","المدير المباشر","الجوال","البريد","الحالة","تاريخ التسجيل"];
+    const rows=list.map((r,i)=>[i+1,r.ref,r.name,r.empNo,r.dept||"",r.managerName||"",r.phone||"",r.email||"",stBi(r.status)[0],(r.createdAt||"").slice(0,10)]);
+    const csvTxt="\uFEFF"+[hdr,...rows].map(row=>row.map(q).join(",")).join("\r\n");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([csvTxt],{type:"text/csv;charset=utf-8"}));
+    a.download=`${p.id}-trainees.csv`;a.click();
+  };
 }
 $("#c_send").onclick=async()=>{
   let ok=true;["#c_fn","#c_ln"].forEach(s=>{const el=$(s),f=el.closest(".field");
@@ -3191,7 +3266,9 @@ document.addEventListener("click",e=>{if(e.target.closest("[data-fb]"))toast(EN(
    9) ADMIN / CMS
    ========================================================= */
 let authed=false,aTab="dash",regs=[],unsubR=null,W=null,dirty=false;
-let MYROLE="owner",MYEMAIL="",ADMINS=null;
+let MYROLE="owner",MYEMAIL="",ADMINS=null,adminLoginTab="code";
+function codeSessionOn(){try{return sessionStorage.getItem("bla_code_auth")==="1"}catch(_){return false}}
+function setCodeSession(v){try{v?sessionStorage.setItem("bla_code_auth","1"):sessionStorage.removeItem("bla_code_auth")}catch(_){}}
 
 /* صلاحيات الأدوار — ما الذي يراه كل دور */
 const ROLE_TABS={
@@ -3222,42 +3299,55 @@ async function resolveRole(){
 
 function admin(){
   const a=$("#adminArea");
+  if(!authed&&codeSessionOn()){authed=true;MYROLE="owner";MYEMAIL="";}
   if(!authed&&API.mode==="supabase"&&SBA.signedIn()){authed=true;
     if(ADMINS===null){resolveRole().then(()=>admin());
       a.innerHTML=`<div style="text-align:center;padding:70px"><span class="spin" style="border-color:var(--line);border-top-color:var(--blue-600)"></span></div>`;
       return;}}
-  if(!authed&&API.mode==="supabase"){
+  if(!authed){
+    const hasSb=API.mode==="supabase";
+    const useSb=hasSb&&adminLoginTab==="sb";
     a.innerHTML=`<div class="gate"><div class="panel">
       <div style="width:46px;height:46px;border:1px solid var(--line);border-radius:4px;display:grid;place-items:center;margin:0 auto 16px;color:var(--blue-700)">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="4.5" y="10" width="15" height="10" rx="1.6" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 118 0v3" stroke="currentColor" stroke-width="1.8"/></svg></div>
       <h2 style="margin:0 0 6px;text-align:center">${EN()?"Administrator sign in":"تسجيل دخول المشرف"}</h2>
-      <p style="color:var(--muted);font-size:.875rem;text-align:center">${EN()?"Use your academy administrator account.":"استخدم حساب المشرف الخاص بالأكاديمية."}</p>
-      <div class="field" style="margin-top:18px"><label>${EN()?"Email":"البريد الإلكتروني"}</label><input id="sbEmail" type="email" dir="ltr" autocomplete="username"></div>
-      <div class="field"><label>${EN()?"Password":"كلمة المرور"}</label><input id="sbPass" type="password" dir="ltr" autocomplete="current-password"></div>
-      <button class="btn btn-s" id="sbGo" style="width:100%">${EN()?"Sign in":"دخول"}</button>
-      <div id="sbErr" style="color:var(--red-600);font-size:.8125rem;margin-top:12px;text-align:center"></div>
+      <p style="color:var(--muted);font-size:.875rem;text-align:center">${useSb?(EN()?"Use your academy administrator account.":"استخدم حساب المشرف الخاص بالأكاديمية."):(EN()?"Enter the department code to manage the platform.":"أدخل رمز الإدارة لإدارة محتوى المنصة.")}</p>
+      ${hasSb?`<div class="login-tabs">
+        <button type="button" class="${!useSb?"on":""}" id="ltCode">${EN()?"Admin code":"رمز الإدارة"}</button>
+        <button type="button" class="${useSb?"on":""}" id="ltSb">${EN()?"Email & password":"البريد وكلمة المرور"}</button>
+      </div>`:""}
+      ${useSb?`
+        <div class="field"><label>${EN()?"Email":"البريد الإلكتروني"}</label><input id="sbEmail" type="email" dir="ltr" autocomplete="username"></div>
+        <div class="field"><label>${EN()?"Password":"كلمة المرور"}</label><input id="sbPass" type="password" dir="ltr" autocomplete="current-password"></div>
+        <button class="btn btn-s" id="sbGo" style="width:100%">${EN()?"Sign in":"دخول"}</button>
+        <div id="sbErr" style="color:var(--red-600);font-size:.8125rem;margin-top:12px;text-align:center"></div>
+      `:`
+        <div class="field" style="margin-top:14px"><input id="ac" type="password" style="text-align:center" placeholder="${EN()?"Admin code":"رمز الإدارة"}"></div>
+        <button class="btn btn-s" id="ag" style="width:100%">${EN()?"Sign in":"دخول"}</button>
+      `}
     </div></div>`;
-    const go=async()=>{
-      const b=$("#sbGo");b.disabled=true;b.innerHTML='<span class="spin"></span>';$("#sbErr").textContent="";
-      try{ await SBA.signIn($("#sbEmail").value.trim(),$("#sbPass").value);
-        authed=true; await resolveRole(); admin(); }
-      catch(e){ b.disabled=false;b.textContent=EN()?"Sign in":"دخول";
-        $("#sbErr").textContent=EN()?"Incorrect email or password.":"البريد الإلكتروني أو كلمة المرور غير صحيحة."; }
-    };
-    $("#sbGo").onclick=go;
-    $("#sbPass").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
-    return;
-  }
-  if(!authed){
-    a.innerHTML=`<div class="gate"><div class="panel" style="text-align:center">
-      <div style="width:46px;height:46px;border:1px solid var(--line);border-radius:4px;display:grid;place-items:center;margin:0 auto 16px;color:var(--blue-700)">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="4.5" y="10" width="15" height="10" rx="1.6" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 118 0v3" stroke="currentColor" stroke-width="1.8"/></svg></div>
-      <h2 style="margin:0 0 6px">${EN()?"Restricted access":"دخول مقيّد"}</h2>
-      <p style="color:var(--muted);font-size:.875rem">${EN()?"Enter the department code to manage the platform.":"أدخل رمز الإدارة لإدارة محتوى المنصة."}</p>
-      <div class="field" style="margin-top:18px"><input id="ac" type="password" style="text-align:center" placeholder="${EN()?"Code":"رمز الإدارة"}"></div>
-      <button class="btn btn-s" id="ag" style="width:100%">${EN()?"Sign in":"دخول"}</button></div></div>`;
-    $("#ag").onclick=()=>{if($("#ac").value===(C.adminCode||"bahra2026")){authed=true;MYROLE="owner";admin();}else toast(EN()?"Incorrect code.":"الرمز غير صحيح.")};
-    $("#ac").addEventListener("keydown",e=>{if(e.key==="Enter")$("#ag").click()});
+    if($("#ltCode"))$("#ltCode").onclick=()=>{adminLoginTab="code";admin();};
+    if($("#ltSb"))$("#ltSb").onclick=()=>{adminLoginTab="sb";admin();};
+    if(useSb){
+      const goLogin=async()=>{
+        const b=$("#sbGo");b.disabled=true;b.innerHTML='<span class="spin"></span>';$("#sbErr").textContent="";
+        try{ await SBA.signIn($("#sbEmail").value.trim(),$("#sbPass").value);
+          setCodeSession(false); authed=true; await resolveRole(); admin(); }
+        catch(e){ b.disabled=false;b.textContent=EN()?"Sign in":"دخول";
+          $("#sbErr").textContent=EN()?"Incorrect email or password.":"البريد الإلكتروني أو كلمة المرور غير صحيحة."; }
+      };
+      $("#sbGo").onclick=goLogin;
+      $("#sbPass").addEventListener("keydown",e=>{if(e.key==="Enter")goLogin()});
+    }else{
+      const tryCode=()=>{
+        const code=$("#ac").value.trim();
+        if(code===(C.adminCode||"bahra2026")){
+          setCodeSession(true);authed=true;MYROLE="owner";MYEMAIL="";admin();
+        }else toast(EN()?"Incorrect code.":"الرمز غير صحيح.");
+      };
+      $("#ag").onclick=tryCode;
+      $("#ac").addEventListener("keydown",e=>{if(e.key==="Enter")tryCode()});
+    }
     return;
   }
   if(!MYROLE){
@@ -3310,12 +3400,12 @@ function admin(){
       <span class="wav">${esc(ini)}</span>
       <span class="wtx">${MYEMAIL?`<b dir="ltr">${esc(MYEMAIL)}</b>`:`<b>${EN()?"Administrator":"مشرف"}</b>`}
         <span>${esc(EN()?(ROLE_EN[MYROLE]||MYROLE):(ROLE_AR[MYROLE]||MYROLE))}</span></span>
-      ${API.mode==="supabase"?`<button class="chip" id="sbOut">${EN()?"Sign out":"تسجيل الخروج"}</button>`:""}
+      <button class="chip" id="sbOut">${EN()?"Sign out":"تسجيل الخروج"}</button>
     </div>
     <div class="atabs">${allowed.map(k=>
       `<button class="atab ${k===aTab?"on":""}" data-at="${k}">${esc(ALL[k][0])}</button>`).join("")}
     </div><div id="aPane"></div>`;
-  if($("#sbOut"))$("#sbOut").onclick=()=>{SBA.signOut();authed=false;MYROLE="owner";aTab="dash";admin();};
+  if($("#sbOut"))$("#sbOut").onclick=()=>{SBA.signOut();setCodeSession(false);authed=false;MYROLE="owner";MYEMAIL="";ADMINS=null;aTab="dash";admin();};
   a.querySelector(".atabs").addEventListener("click",e=>{const b=e.target.closest("[data-at]");if(!b)return;
     if(dirty&&!confirm(EN()?"Unsaved changes will be lost. Continue?":"لديك تغييرات غير محفوظة. هل تريد المتابعة؟"))return;
     dirty=false;aTab=b.dataset.at;admin();});
@@ -4069,7 +4159,8 @@ async function paneProgs(){
      <td dir="ltr">${esc((p.taken||0)+"/"+(p.seats||0))}</td>
      <td><span class="badge ${p.active===false?"new":"ok"}">${p.active===false?(EN()?"Hidden":"مخفي"):(EN()?"Published":"منشور")}</span>${
        p.mandatory?` <span class="badge study">${EN()?"Mandatory":"إلزامي"}</span>`:""}</td>
-     <td><button class="lnk" data-edit="${esc(p.id)}">${EN()?"Edit":"تعديل"}</button>
+     <td style="white-space:nowrap"><button class="lnk" data-viewregs="${esc(p.id)}">${EN()?"Trainees":"المسجلون"}</button>
+         <button class="lnk" data-edit="${esc(p.id)}">${EN()?"Edit":"تعديل"}</button>
          <button class="del" data-delprog="${esc(p.id)}">${EN()?"Delete":"حذف"}</button></td></tr>`).join("")}
    </tbody></table></div>`;
   $("#addProg").onclick=()=>progEditor(null);
@@ -4077,6 +4168,7 @@ async function paneProgs(){
   if(progPane.dataset.progBound!=="1"){
     progPane.dataset.progBound="1";
     progPane.addEventListener("click",async e=>{
+      const vr=e.target.closest("[data-viewregs]");if(vr){showDetail(vr.dataset.viewregs);setTimeout(()=>{const r=$("#dRegs");if(r)r.scrollIntoView({behavior:"smooth",block:"start"});},180);return;}
       const ed=e.target.closest("[data-edit]");if(ed)return progEditor(ed.dataset.edit);
       const dl=e.target.closest("[data-delprog]");
       if(dl){
