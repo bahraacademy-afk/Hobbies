@@ -757,6 +757,18 @@ html.hi-contrast{filter:contrast(1.3)}
 .login-tabs button{border:0;background:transparent;color:var(--ink-2);padding:8px 10px;border-radius:4px;font-size:.8125rem;font-weight:600;transition:.18s}
 .login-tabs button.on{background:var(--blue-800);color:#fff}
 
+/* ===== Organized Date Picker in Program Editor ===== */
+.dp-box{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:15px 16px;margin-bottom:18px}
+.dp-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.dp-hd b{font-size:.875rem;color:var(--blue-800);display:flex;align-items:center;gap:7px}
+.dp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px}
+@media(max-width:560px){.dp-grid{grid-template-columns:1fr}}
+.dp-box .field{margin-bottom:0}
+.dp-box input[type="date"]{direction:ltr;text-align:left;cursor:pointer;background:var(--card)}
+.dp-preview{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding-top:12px;border-top:1px dashed var(--line)}
+@media(max-width:560px){.dp-preview{grid-template-columns:1fr}}
+.dp-preview input{background:var(--card);font-size:.825rem}
+
 /* ===== Ended course & Executive Admin UI polish ===== */
 .soldout.ended{background:linear-gradient(135deg,#475569,#334155);color:#fff;letter-spacing:.02em}
 .pcard.is-ended .plate img,.pcard.is-ended .plate svg{filter:grayscale(.75) opacity(.72)}
@@ -2126,7 +2138,7 @@ function modeBadge(p,cls){
   const k=modeOf(p);
   return `<span class="mode ${k}${cls?" "+cls:""}">${MODE_ICONS[k]}<b>${esc(modeLabel(p))}</b></span>`;
 }
-function activePrograms(){return P.filter(p=>p.active!==false).sort((a,b)=>(a.order||99)-(b.order||99));}
+function activePrograms(){return sortProgramsByDate(P.filter(p=>p.active!==false));}
 /* ---------- تاريخ انعقاد البرنامج ----------
    يُستخدم في جداول الإدارة والتقارير وملفات التصدير. يقبل طلب تسجيل أو برنامجاً. */
 function progById(id){
@@ -2157,42 +2169,113 @@ const REG_ST_BI={
   waitlist:["قائمة انتظار","Waiting list"], attended:["حضر","Attended"],
   completed:["منجز","Completed"], absent:["لم يحضر","Did not attend"]};
 const stBi=s=>REG_ST_BI[s]||REG_ST_BI.new;
-function parseProgEndDate(p){
-  if(!p)return null;
-  const parseOne=str=>{
+const AR_DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const EN_DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+const EN_MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function toIsoDate(d){
+  if(!d||isNaN(d.getTime()))return "";
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function fromIsoDate(iso){
+  const m=String(iso||"").trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  return m?new Date(+m[1],+m[2]-1,+m[3],12,0,0):null;
+}
+function formatProgDatePair(startIso,endIso){
+  const s=fromIsoDate(startIso);
+  if(!s)return {dateAr:"",dateEn:""};
+  const e=fromIsoDate(endIso);
+  if(!e||e.getTime()<=s.getTime()){
+    return {
+      dateAr:`${AR_DAYS[s.getDay()]}، ${s.getDate()} ${AR_MONTHS[s.getMonth()]} ${s.getFullYear()}`,
+      dateEn:`${EN_DAYS[s.getDay()]}, ${s.getDate()} ${EN_MONTHS[s.getMonth()]} ${s.getFullYear()}`
+    };
+  }
+  if(s.getFullYear()===e.getFullYear()&&s.getMonth()===e.getMonth()){
+    return {
+      dateAr:`${s.getDate()} – ${e.getDate()} ${AR_MONTHS[s.getMonth()]} ${s.getFullYear()}`,
+      dateEn:`${s.getDate()} – ${e.getDate()} ${EN_MONTHS[s.getMonth()]} ${s.getFullYear()}`
+    };
+  }
+  if(s.getFullYear()===e.getFullYear()){
+    return {
+      dateAr:`${s.getDate()} ${AR_MONTHS[s.getMonth()]} – ${e.getDate()} ${AR_MONTHS[e.getMonth()]} ${s.getFullYear()}`,
+      dateEn:`${s.getDate()} ${EN_MONTHS[s.getMonth()]} – ${e.getDate()} ${EN_MONTHS[e.getMonth()]} ${s.getFullYear()}`
+    };
+  }
+  return {
+    dateAr:`${s.getDate()} ${AR_MONTHS[s.getMonth()]} ${s.getFullYear()} – ${e.getDate()} ${AR_MONTHS[e.getMonth()]} ${e.getFullYear()}`,
+    dateEn:`${s.getDate()} ${EN_MONTHS[s.getMonth()]} ${s.getFullYear()} – ${e.getDate()} ${EN_MONTHS[e.getMonth()]} ${e.getFullYear()}`
+  };
+}
+function parseProgDateRange(p){
+  if(!p)return {start:null,end:null};
+  if(p.startDateIso){
+    const s=fromIsoDate(p.startDateIso), e=fromIsoDate(p.endDateIso)||s;
+    if(s)return {start:new Date(s.getFullYear(),s.getMonth(),s.getDate(),0,0,0),end:new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59,59)};
+  }
+  const months={jan:0,january:0,feb:1,february:1,mar:2,march:2,apr:3,april:3,may:4,jun:5,june:5,jul:6,july:6,aug:7,august:7,sep:8,sept:8,september:8,oct:9,october:9,nov:10,november:10,dec:11,december:11,
+    "يناير":0,"فبراير":1,"مارس":2,"أبريل":3,"ابريل":3,"مايو":4,"يونيو":5,"يوليو":6,"أغسطس":7,"اغسطس":7,"سبتمبر":8,"أكتوبر":9,"اكتوبر":9,"نوفمبر":10,"ديسمبر":11};
+  const parseSpan=str=>{
     if(!str)return null;
     str=String(str).trim();
     const iso=str.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if(iso)return new Date(+iso[1],+iso[2]-1,+iso[3],23,59,59);
-    const months={jan:0,january:0,feb:1,february:1,mar:2,march:2,apr:3,april:3,may:4,jun:5,june:5,jul:6,july:6,aug:7,august:7,sep:8,sept:8,september:8,oct:9,october:9,nov:10,november:10,dec:11,december:11,
-      "يناير":0,"فبراير":1,"مارس":2,"أبريل":3,"ابريل":3,"مايو":4,"يونيو":5,"يوليو":6,"أغسطس":7,"اغسطس":7,"سبتمبر":8,"أكتوبر":9,"اكتوبر":9,"نوفمبر":10,"ديسمبر":11};
+    if(iso){const d=new Date(+iso[1],+iso[2]-1,+iso[3]);return {start:new Date(d.getFullYear(),d.getMonth(),d.getDate(),0,0,0),end:new Date(d.getFullYear(),d.getMonth(),d.getDate(),23,59,59)};}
     const yrM=str.match(/20\d{2}/);
     if(!yrM)return null;
     const yr=+yrM[0];
-    let mon=-1;
     const low=str.toLowerCase();
-    for(const k in months){if(low.includes(k)){mon=months[k];break;}}
-    if(mon<0)return null;
-    const nums=(str.replace(yrM[0],"").match(/\d{1,2}/g)||[]).map(Number).filter(n=>n>=1&&n<=31);
-    const day=nums.length?nums[nums.length-1]:1;
-    return new Date(yr,mon,day,23,59,59);
+    const foundMonths=[];
+    for(const k in months){
+      const idx=low.indexOf(k);
+      if(idx!==-1)foundMonths.push({idx,m:months[k]});
+    }
+    foundMonths.sort((a,b)=>a.idx-b.idx);
+    if(!foundMonths.length)return null;
+    const m1=foundMonths[0].m, m2=foundMonths[foundMonths.length-1].m;
+    const nums=(str.replace(/20\d{2}/g,"").match(/\d{1,2}/g)||[]).map(Number).filter(n=>n>=1&&n<=31);
+    const d1=nums.length?nums[0]:1;
+    const d2=nums.length?nums[nums.length-1]:d1;
+    return {start:new Date(yr,m1,d1,0,0,0),end:new Date(yr,m2,d2,23,59,59)};
   };
-  let best=null;
-  if(Array.isArray(p.sessions)&&p.sessions.length){
+  let start=null, end=null;
+  const fromText=parseSpan(p.dateEn)||parseSpan(p.dateAr);
+  if(fromText){start=fromText.start;end=fromText.end;}
+  if(!start&&Array.isArray(p.sessions)&&p.sessions.length){
     for(const s of p.sessions){
-      const d=parseOne(s.dateIso||s.iso||s.dateEn||s.dateAr||s.date);
-      if(d&&(!best||d>best))best=d;
+      const sp=parseSpan(s.dateIso||s.iso||s.dateEn||s.dateAr||s.date);
+      if(sp){
+        if(!start||sp.start<start)start=sp.start;
+        if(!end||sp.end>end)end=sp.end;
+      }
     }
   }
-  const dEn=parseOne(p.dateEn), dAr=parseOne(p.dateAr);
-  for(const d of [dEn,dAr]){if(d&&(!best||d>best))best=d;}
-  return best;
+  return {start,end};
 }
+function parseProgEndDate(p){return parseProgDateRange(p).end;}
 function isProgEnded(p){
   if(!p)return false;
   if(p.ended===true)return true;
   const end=parseProgEndDate(p);
   return !!(end&&end.getTime()<Date.now());
+}
+function sortProgramsByDate(list){
+  return list.slice().sort((a,b)=>{
+    const ea=isProgEnded(a), eb=isProgEnded(b);
+    if(ea!==eb)return ea?1:-1;
+    const ra=parseProgDateRange(a), rb=parseProgDateRange(b);
+    const ta=ra.start?ra.start.getTime():Infinity;
+    const tb=rb.start?rb.start.getTime():Infinity;
+    if(!ea){
+      if(ta!==tb)return ta-tb;
+      return (a.order||99)-(b.order||99);
+    }else{
+      const eTa=ra.end?ra.end.getTime():0;
+      const eTb=rb.end?rb.end.getTime():0;
+      if(eTa!==eTb)return eTb-eTa;
+      return (a.order||99)-(b.order||99);
+    }
+  });
 }
 function pcard(p){
   const tk=TRACKS[p.trk]||TRACKS.tech, s=seatInfo(p),igDelay=((p.order||0)%8)*-.35;
@@ -4218,9 +4301,12 @@ async function paneProgs(){
       toast(EN()?"Default programs imported.":"تم استيراد البرامج الافتراضية للتعديل."); }
     else P=mergeCourseData(d.programs);
   }catch(e){}
-  const list=P.slice().sort((a,b)=>(a.order||99)-(b.order||99));
+  if(typeof window._progSort==="undefined")window._progSort="date";
+  const list=window._progSort==="date"?sortProgramsByDate(P):P.slice().sort((a,b)=>(a.order||99)-(b.order||99));
   $("#aPane").innerHTML=`<div class="atools">
      <button class="btn btn-p" id="addProg" style="padding:10px 20px;font-size:.875rem">${EN()?"+ New program":"+ إضافة برنامج"}</button>
+     <button class="chip ${window._progSort==="date"?"on":""}" id="sortByDate">${EN()?"Sort by date":"مرتبة حسب التاريخ"}</button>
+     <button class="chip ${window._progSort==="order"?"on":""}" id="sortByOrder">${EN()?"Manual order":"الترتيب اليدوي"}</button>
      <span class="pill">${list.length} ${EN()?"programs":"برنامج"}</span></div>
    <div class="tblwrap"><table class="at"><thead><tr><th>${EN()?"Image":"الصورة"}</th><th>${EN()?"Code":"الرمز"}</th>
      <th>${EN()?"Title":"اسم البرنامج"}</th><th>${EN()?"Track":"المسار"}</th><th>${EN()?"Dates":"الفترة"}</th>
@@ -4238,6 +4324,8 @@ async function paneProgs(){
          <button class="del" data-delprog="${esc(p.id)}">${EN()?"Delete":"حذف"}</button></td></tr>`).join("")}
    </tbody></table></div>`;
   $("#addProg").onclick=()=>progEditor(null);
+  $("#sortByDate").onclick=()=>{window._progSort="date";paneProgs();};
+  $("#sortByOrder").onclick=()=>{window._progSort="order";paneProgs();};
   const progPane=$("#aPane");
   if(progPane.dataset.progBound!=="1"){
     progPane.dataset.progBound="1";
@@ -4283,7 +4371,17 @@ function progEditor(id){
      <div class="field"><label>${EN()?"Track":"المسار"}</label><select data-w="trk">${Object.entries(TRACKS).map(([k,v])=>`<option value="${k}" ${w.trk===k?"selected":""}>${esc(pick(v,"ar","en"))}</option>`).join("")}</select></div></div>
    <div class="g2">${f("اسم البرنامج (عربي)","ar")}${f("Program title (English)","en")}</div>
    <div class="g2">${f("الوصف (عربي)","dAr","ta")}${f("Description (English)","dEn","ta")}</div>
-   <div class="g2">${f("الفترة (عربي)","dateAr","t","05 – 09 يوليو 2026")}${f("Dates (English)","dateEn","t","5 – 9 Jul 2026")}</div>
+   <div class="dp-box">
+     <div class="dp-hd">
+       <b><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5" width="17" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 3v4M16 3v4M3.5 10h17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>${EN()?"Course schedule (auto-formatted)":"تحديد تاريخ الدورة (تنسيق تلقائي)"}</b>
+       <button type="button" class="del" id="pDateClear">${EN()?"Clear date":"مسح التاريخ (يُعلن لاحقاً)"}</button>
+     </div>
+     <div class="dp-grid">
+       <div class="field"><label>${EN()?"Start date":"تاريخ البداية"}</label><input type="date" id="pDateStart"></div>
+       <div class="field"><label>${EN()?"End date (optional)":"تاريخ النهاية (اختياري)"}</label><input type="date" id="pDateEnd"></div>
+     </div>
+     <div class="dp-preview">${f("الفترة (عربي)","dateAr","t","الثلاثاء، 17 نوفمبر 2026")}${f("Dates (English)","dateEn","t","Tuesday, 17 Nov 2026")}</div>
+   </div>
    <div class="field"><label>${EN()?"Delivery mode":"طريقة التقديم"}</label>
      <div class="modepick" id="pmodepick">${Object.entries(MODES()).map(([k,v])=>
        `<button type="button" class="mpick ${modeOf(w)===k?"on":""}" data-mode="${k}">
@@ -4310,6 +4408,32 @@ function progEditor(id){
   if(API.mode==="supabase"){const tk=$('[data-w="taken"]');if(tk){tk.readOnly=true;tk.tabIndex=-1;tk.style.opacity=".65";}}
   $("#peBody").addEventListener("input",e=>{const el=e.target.closest("[data-w]");if(!el)return;
     const v=el.type==="number"?(+el.value||0):el.value;setPath(w,el.dataset.w,v);});
+  /* مُنتقي التاريخ المنظّم وتنسيق النص العربي والإنجليزي تلقائياً */
+  const _rng=parseProgDateRange(w);
+  const _ds=$("#pDateStart"), _de=$("#pDateEnd");
+  if(_ds&&_rng.start)_ds.value=toIsoDate(_rng.start);
+  if(_de&&_rng.end&&_rng.start&&toIsoDate(_rng.end)!==toIsoDate(_rng.start))_de.value=toIsoDate(_rng.end);
+  const syncPickedDates=()=>{
+    const sv=_ds?_ds.value:"", ev=_de?_de.value:"";
+    if(_de&&sv&&ev&&ev<sv){_de.value=sv;}
+    const finalEnd=_de?_de.value:"";
+    w.startDateIso=sv||"";
+    w.endDateIso=finalEnd||sv||"";
+    const fmt=formatProgDatePair(w.startDateIso,w.endDateIso);
+    w.dateAr=fmt.dateAr; w.dateEn=fmt.dateEn;
+    const arIn=$('[data-w="dateAr"]'), enIn=$('[data-w="dateEn"]');
+    if(arIn)arIn.value=w.dateAr;
+    if(enIn)enIn.value=w.dateEn;
+  };
+  if(_ds)_ds.addEventListener("change",syncPickedDates);
+  if(_de)_de.addEventListener("change",syncPickedDates);
+  const _dc=$("#pDateClear");
+  if(_dc)_dc.onclick=()=>{
+    if(_ds)_ds.value=""; if(_de)_de.value="";
+    w.startDateIso=""; w.endDateIso=""; w.dateAr=""; w.dateEn="";
+    const arIn=$('[data-w="dateAr"]'), enIn=$('[data-w="dateEn"]');
+    if(arIn)arIn.value=""; if(enIn)enIn.value="";
+  };
   /* اختيار طريقة التقديم */
   if(!w.mode)w.mode=modeOf(w);
   $("#pmodepick").addEventListener("click",e=>{
