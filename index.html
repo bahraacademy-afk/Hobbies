@@ -757,6 +757,37 @@ html.hi-contrast{filter:contrast(1.3)}
 .login-tabs button{border:0;background:transparent;color:var(--ink-2);padding:8px 10px;border-radius:4px;font-size:.8125rem;font-weight:600;transition:.18s}
 .login-tabs button.on{background:var(--blue-800);color:#fff}
 
+/* ===== Ended course & Executive Admin UI polish ===== */
+.soldout.ended{background:linear-gradient(135deg,#475569,#334155);color:#fff;letter-spacing:.02em}
+.pcard.is-ended .plate img,.pcard.is-ended .plate svg{filter:grayscale(.75) opacity(.72)}
+.pcard.is-ended .plate .course-ignite img{filter:none}
+.pcard.is-ended:hover{transform:none;border-color:var(--line);box-shadow:none}
+.seatline .st.ended{color:#475569}
+.badge.ended{background:rgba(71,85,105,.14);color:#475569}
+:root[data-theme="dark"] .badge.ended{background:rgba(148,163,184,.18);color:#cbd5e1}
+:root[data-theme="dark"] .seatline .st.ended{color:#94a3b8}
+.btn.btn-ended{background:var(--panel);color:var(--muted);border:1px solid var(--line);cursor:not-allowed;opacity:.85}
+.btn.btn-ended:hover{transform:none;box-shadow:none}
+.ended-banner{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;background:rgba(71,85,105,.12);color:#334155;font-size:.78rem;font-weight:700;border:1px solid rgba(71,85,105,.25)}
+:root[data-theme="dark"] .ended-banner{background:rgba(148,163,184,.16);color:#e2e8f0;border-color:rgba(148,163,184,.3)}
+
+/* Executive Admin Polish */
+#adminArea .whobar{background:linear-gradient(135deg,var(--card),var(--panel));border-radius:12px;padding:14px 20px;box-shadow:0 8px 24px -18px rgba(11,35,80,.28);border:1px solid var(--line)}
+#adminArea .whobar .wav{width:40px;height:40px;background:linear-gradient(135deg,var(--blue-800),var(--blue-600));box-shadow:0 6px 14px -6px rgba(18,50,109,.5)}
+#adminArea .atabs{background:var(--panel);padding:6px;border-radius:12px;border:1px solid var(--line);border-bottom:1px solid var(--line);gap:6px;margin-bottom:24px}
+#adminArea .atab{border:0;border-radius:8px;background:transparent;padding:9px 15px;font-size:.825rem;color:var(--ink-2);bottom:0}
+#adminArea .atab:hover{background:rgba(36,87,180,.08);color:var(--blue-700)}
+#adminArea .atab.on{background:var(--blue-800);color:#fff;border-bottom:0;box-shadow:0 6px 16px -8px rgba(18,50,109,.55)}
+#adminArea .dash-hi{background:linear-gradient(135deg,var(--blue-900),var(--blue-700));color:#fff;border:0;border-radius:14px;padding:24px 28px;box-shadow:0 18px 40px -24px rgba(11,35,80,.65)}
+#adminArea .dash-hi h3{color:#fff;font-size:1.25rem}
+#adminArea .dash-hi p{color:rgba(255,255,255,.82)}
+#adminArea .dash-date{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.22);color:#fff;border-radius:8px;font-weight:600}
+#adminArea .kpi{border-radius:12px;box-shadow:0 10px 26px -22px rgba(11,35,80,.35);padding:20px 22px}
+#adminArea .ebox,#adminArea .tblwrap{border-radius:12px;box-shadow:0 10px 26px -22px rgba(11,35,80,.28)}
+#adminArea table.at th{font-size:.78rem;letter-spacing:.01em;padding:13px 15px}
+#adminArea table.at td{padding:12px 15px}
+#adminArea .gate .panel{border-radius:14px;box-shadow:0 24px 60px -34px rgba(11,35,80,.45);border:1px solid var(--line)}
+
 /* ===== admin / CMS ===== */
 .gate{max-width:440px;margin:0 auto}
 .atabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:26px}
@@ -2126,12 +2157,51 @@ const REG_ST_BI={
   waitlist:["قائمة انتظار","Waiting list"], attended:["حضر","Attended"],
   completed:["منجز","Completed"], absent:["لم يحضر","Did not attend"]};
 const stBi=s=>REG_ST_BI[s]||REG_ST_BI.new;
+function parseProgEndDate(p){
+  if(!p)return null;
+  const parseOne=str=>{
+    if(!str)return null;
+    str=String(str).trim();
+    const iso=str.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(iso)return new Date(+iso[1],+iso[2]-1,+iso[3],23,59,59);
+    const months={jan:0,january:0,feb:1,february:1,mar:2,march:2,apr:3,april:3,may:4,jun:5,june:5,jul:6,july:6,aug:7,august:7,sep:8,sept:8,september:8,oct:9,october:9,nov:10,november:10,dec:11,december:11,
+      "يناير":0,"فبراير":1,"مارس":2,"أبريل":3,"ابريل":3,"مايو":4,"يونيو":5,"يوليو":6,"أغسطس":7,"اغسطس":7,"سبتمبر":8,"أكتوبر":9,"اكتوبر":9,"نوفمبر":10,"ديسمبر":11};
+    const yrM=str.match(/20\d{2}/);
+    if(!yrM)return null;
+    const yr=+yrM[0];
+    let mon=-1;
+    const low=str.toLowerCase();
+    for(const k in months){if(low.includes(k)){mon=months[k];break;}}
+    if(mon<0)return null;
+    const nums=(str.replace(yrM[0],"").match(/\d{1,2}/g)||[]).map(Number).filter(n=>n>=1&&n<=31);
+    const day=nums.length?nums[nums.length-1]:1;
+    return new Date(yr,mon,day,23,59,59);
+  };
+  let best=null;
+  if(Array.isArray(p.sessions)&&p.sessions.length){
+    for(const s of p.sessions){
+      const d=parseOne(s.dateIso||s.iso||s.dateEn||s.dateAr||s.date);
+      if(d&&(!best||d>best))best=d;
+    }
+  }
+  const dEn=parseOne(p.dateEn), dAr=parseOne(p.dateAr);
+  for(const d of [dEn,dAr]){if(d&&(!best||d>best))best=d;}
+  return best;
+}
+function isProgEnded(p){
+  if(!p)return false;
+  if(p.ended===true)return true;
+  const end=parseProgEndDate(p);
+  return !!(end&&end.getTime()<Date.now());
+}
 function pcard(p){
   const tk=TRACKS[p.trk]||TRACKS.tech, s=seatInfo(p),igDelay=((p.order||0)%8)*-.35;
   const few=!s.full&&s.left!==null&&s.left<=3&&s.left>0;
-  const flag=s.full?`<span class="soldout">${EN()?"Fully booked":"اكتمل العدد"}</span>`
+  const ended=isProgEnded(p);
+  const flag=ended?`<span class="soldout ended">${EN()?"Ended":"منتهية"}</span>`
+    :s.full?`<span class="soldout">${EN()?"Fully booked":"اكتمل العدد"}</span>`
     :few?`<span class="soldout few">${EN()?"Last "+s.left+" seats":"بقيت "+s.left+" مقاعد"}</span>`:"";
-  return `<article class="pcard${s.full?" is-full":""}">
+  return `<article class="pcard${ended?" is-ended":s.full?" is-full":""}">
    <div class="plate">${imgOf(p)}<span class="course-ignite ig-${esc(p.trk)}" style="--ig-delay:${igDelay}s;--ig-accent:${tk.c}" aria-hidden="true"><img src="${IG}" alt=""></span><span class="trk">${esc(pick(tk,"ar","en"))}</span>${flag}<span class="pid">${esc(p.id)}</span>${modeBadge(p,"on-plate")}</div>
    <div class="pbody"><h3>${esc(pick(p,"ar","en"))}</h3>
     ${p.sessionNo?`<div class="session-tag">${esc(pick(p,"sessionAr","sessionEn"))}</div>`:""}
@@ -2141,15 +2211,17 @@ function pcard(p){
      <span class="mi">${esc(p.hrs||0)} ${EN()?"hrs":"ساعة"}</span></div>
     <p>${esc(pick(p,"dAr","dEn"))}</p>
     ${s.seats?`<div class="seatline">
-      <span class="st ${s.full?"full":few?"few":""}">${s.full?(EN()?"Fully booked":"اكتمل العدد")
+      <span class="st ${ended?"ended":s.full?"full":few?"few":""}">${ended?(EN()?"Course ended":"دورة منتهية")
+        :s.full?(EN()?"Fully booked":"اكتمل العدد")
         :few?(EN()?"Few seats left":"مقاعد محدودة"):(EN()?"Seats filled":"المقاعد المشغولة")}</span>
       <span dir="ltr">${s.taken}/${s.seats}</span></div>
       <div class="seatbar" role="progressbar" aria-valuenow="${s.pct}" aria-valuemin="0" aria-valuemax="100"
         aria-label="${EN()?"Seats filled":"المقاعد المشغولة"}"><i class="${s.full?"full":""}"
         style="--p:${s.pct};--w:${s.pct}%"></i></div>`:""}
    </div>
-   <div class="pfoot"><button class="btn ${s.full?"btn-g":"btn-s"}" data-enroll="${esc(p.id)}">${
-     s.full?(EN()?"Join waitlist":"قائمة الانتظار"):(EN()?"Enroll":"التسجيل")}</button>
+   <div class="pfoot">${ended?`<button class="btn btn-ended" disabled>${EN()?"Course ended":"الدورة منتهية"}</button>`
+     :`<button class="btn ${s.full?"btn-g":"btn-s"}" data-enroll="${esc(p.id)}">${
+       s.full?(EN()?"Join waitlist":"قائمة الانتظار"):(EN()?"Enroll":"التسجيل")}</button>`}
      <button class="btn btn-g" data-detail="${esc(p.id)}" style="flex:none">${EN()?"Details":"التفاصيل"}</button></div>
   </article>`;
 }
@@ -3134,8 +3206,10 @@ function showDetail(id){
   const venue=modeOf(p)==="onsite"?pick(p,"venueAr","venueEn"):"";
   const modeHint=EN()?MODES()[modeOf(p)].hintEn:MODES()[modeOf(p)].hintAr;
   const locationLabel=venue?(EN()?"Location: ":"المكان: ")+venue:modeHint;
+  const ended=isProgEnded(p);
   $("#dBody").innerHTML=`<div class="dplate">${imgOf(p)}</div>
    <div class="mode-strip">${modeBadge(p,"big")}
+     ${ended?`<span class="ended-banner">${EN()?"Course ended":"الدورة منتهية"}</span>`:""}
      <span class="mh">${esc(locationLabel)}</span></div>
    <p style="color:var(--ink-2);margin:0 0 18px">${esc(pick(p,"dAr","dEn"))}</p>
    <div class="summary">
@@ -3152,7 +3226,8 @@ function showDetail(id){
       <div><b style="font-weight:500">${esc(o)}</b></div></div>`).join("")}</div>`:""}
    ${matBlock(p)}
    <div class="course-regs" id="dRegs"><div class="course-regs-empty"><span class="spin" style="border-color:var(--line);border-top-color:var(--blue-600)"></span></div></div>
-   <button class="btn btn-p" style="width:100%" data-enroll="${esc(p.id)}">${EN()?"Continue to registration":"متابعة إلى التسجيل"}</button>`;
+   ${ended?`<button class="btn btn-ended" style="width:100%" disabled>${EN()?"Registration closed — Course ended":"انتهى التسجيل — الدورة منتهية"}</button>`
+     :`<button class="btn btn-p" style="width:100%" data-enroll="${esc(p.id)}">${EN()?"Continue to registration":"متابعة إلى التسجيل"}</button>`}`;
   closeAll();$("#dov").classList.add("open");document.body.style.overflow="hidden";
   const detailBody=$("#dov .mbody");detailBody.scrollTop=0;requestAnimationFrame(()=>detailBody.scrollTop=0);
   renderCourseRegs(p,$("#dRegs"));
@@ -3272,9 +3347,9 @@ function setCodeSession(v){try{v?sessionStorage.setItem("bla_code_auth","1"):ses
 
 /* صلاحيات الأدوار — ما الذي يراه كل دور */
 const ROLE_TABS={
-  owner:["dash","reqs","progs","ann","emps","certs","ideas","sat","reports","content","people","inbox","users","health","set"],
-  editor:["dash","reqs","progs","ann","emps","certs","ideas","sat","reports","content","people","inbox"],
-  viewer:["dash","reqs","certs","ideas","sat","reports"]
+  owner:["dash","reqs","progs","ann","emps","ideas","sat","reports","content","people","inbox","users","health","set"],
+  editor:["dash","reqs","progs","ann","emps","ideas","sat","reports","content","people","inbox"],
+  viewer:["dash","reqs","ideas","sat","reports"]
 };
 const ROLE_AR={owner:"مالك",editor:"محرّر",viewer:"مطّلع"};
 const ROLE_EN={owner:"Owner",editor:"Editor",viewer:"Viewer"};
@@ -3383,7 +3458,6 @@ function admin(){
     progs:[EN()?"Programs":"البرامج",paneProgs],
     ann:[EN()?"Announcements":"الإعلانات",paneAnn],
     emps:[EN()?"Employees":"الموظفون",paneEmps],
-    certs:[EN()?"Certificates":"الشهادات",paneCerts],
     ideas:[EN()?"Ideas":"الأفكار",paneIdeas],
     sat:[EN()?"Satisfaction":"رضا المتدربين",paneSat],
     reports:[EN()?"Reports":"التقارير",paneReports],
@@ -3972,13 +4046,13 @@ async function paneDash(){
      ${kpi(pend,EN()?"Requests awaiting review":"طلب بانتظار المراجعة",pend?"red":"","reqs")}
      ${kpi(wl,EN()?"On the waiting list":"في قائمة الانتظار",wl?"gold":"","reqs")}
      ${kpi(thisMonth,EN()?"Requests this month":"طلب هذا الشهر","","reports")}
-     ${kpi(done,EN()?"Completed enrollments":"تسجيل منجز","green","certs")}
+     ${kpi(done,EN()?"Completed enrollments":"تسجيل منجز","green","reqs")}
    </div>
    <div class="kpis">
      ${kpi(progs.length,EN()?"Published programs":"برنامج منشور","","progs")}
+     ${kpi(progs.filter(p=>!isProgEnded(p)).length,EN()?"Upcoming programs":"دورة قادمة","green","progs")}
+     ${kpi(progs.filter(p=>isProgEnded(p)).length,EN()?"Ended programs":"دورة منتهية","gold","progs")}
      ${kpi(em.length,EN()?"Employees in directory":"موظف في الدليل","","emps")}
-     ${kpi(cs.length,EN()?"Certificates issued":"شهادة صادرة","green","certs")}
-     ${kpi(hours||"—",EN()?"Certified training hours":"ساعة تدريبية موثّقة","","certs")}
    </div>
    <div class="kpis">
      ${kpi(newIdeas,EN()?"New ideas to review":"فكرة جديدة للمراجعة",newIdeas?"gold":"","ideas")}
@@ -4051,7 +4125,7 @@ async function paneReqs(){
     <th>${EN()?"Program":"البرنامج"}</th><th>${EN()?"Course date":"تاريخ الانعقاد"}</th>
     <th>${EN()?"Mobile":"الجوال"}</th>
     <th>${EN()?"Status":"الحالة"}</th><th>${EN()?"Submitted":"تاريخ الطلب"}</th>
-    <th>${EN()?"Certificate":"الشهادة"}</th><th></th></tr></thead><tbody id="rbody"></tbody></table></div>`;
+    <th></th></tr></thead><tbody id="rbody"></tbody></table></div>`;
   $("#aq").addEventListener("input",drawReqs);$("#acsv").onclick=csv;
   try{regs=await API.listRegs();}catch(e){regs=lget("bla_regs",[]).slice().reverse();toast(EN()?"Offline — showing local data.":"تعذّر الاتصال — عرض البيانات المحلية.");}
   drawReqs();
@@ -4078,7 +4152,6 @@ function drawReqs(){
     <td dir="ltr">${esc(r.phone||"—")}</td>
     <td><span class="badge ${st[0]}" data-cycle="${esc(r.ref)}" style="cursor:pointer">${esc(st[1])}</span></td>
     <td dir="ltr">${esc((r.createdAt||"").slice(0,10))}</td>
-    <td>${r.certNo?`<button class="lnk" data-regcert="${esc(r.certNo)}">${EN()?"Certificate":"الشهادة"}</button>`:"—"}</td>
     <td><button class="del" data-delreg="${esc(r.ref)}">${EN()?"Delete":"حذف"}</button></td></tr>`}).join("")
    :`<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:40px">${EN()?"No requests yet.":"لا توجد طلبات حتى الآن."}</td></tr>`;
 }
@@ -4158,6 +4231,7 @@ async function paneProgs(){
      <td>${esc(pick(TRACKS[p.trk]||TRACKS.tech,"ar","en"))}</td><td>${esc(pick(p,"dateAr","dateEn"))}</td>
      <td dir="ltr">${esc((p.taken||0)+"/"+(p.seats||0))}</td>
      <td><span class="badge ${p.active===false?"new":"ok"}">${p.active===false?(EN()?"Hidden":"مخفي"):(EN()?"Published":"منشور")}</span>${
+       isProgEnded(p)?` <span class="badge ended">${EN()?"Ended":"منتهية"}</span>`:""}${
        p.mandatory?` <span class="badge study">${EN()?"Mandatory":"إلزامي"}</span>`:""}</td>
      <td style="white-space:nowrap"><button class="lnk" data-viewregs="${esc(p.id)}">${EN()?"Trainees":"المسجلون"}</button>
          <button class="lnk" data-edit="${esc(p.id)}">${EN()?"Edit":"تعديل"}</button>
